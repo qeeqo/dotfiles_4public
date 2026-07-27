@@ -1,0 +1,12 @@
+# user experience
+font-size = 19
+background-opacity = 0.85
+background = #03161C
+background-blur = true
+cursor-opacity = 0.3
+cursor-color = #80FFFD
+
+# terminal configuration
+window-height = 35
+window-width = 130
+font-size = 17
