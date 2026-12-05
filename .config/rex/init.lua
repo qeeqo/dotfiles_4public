@@ -1,0 +1,20 @@
+rex.bind("ctrl+t>r", "client.config.reload")
+rex.bind("ctrl+t>ctrl+t", "pane.send_key", { key = "ctrl+t" })
+rex.bind("ctrl+t>h", "pane.focus", { direction = "left" })
+rex.bind("ctrl+t>j", "pane.focus", { direction = "down" })
+rex.bind("ctrl+t>k", "pane.focus", { direction = "up" })
+rex.bind("ctrl+t>l", "pane.focus", { direction = "right" })
+rex.bind("ctrl+t>c", "client.tab.new")
+rex.bind("ctrl+t>b", "pane.split", { direction = "down" })
+rex.bind("ctrl+t>v", "pane.split", { direction = "right" })
+
+rex.bind("ctrl+t>n", "client.tab.next")
+rex.bind("ctrl+t>p", "client.tab.previous")
+rex.bind("ctrl+t>w", "pane.go_to")
+rex.bind("ctrl+t>s", "session.switch")
+rex.bind("ctrl+t>z", "pane.zoom")
+rex.bind("ctrl+t>u", "client.sidebar.activity.toggle")
+rex.unbind("cmd+.")
+for i = 0, 9 do
+	rex.bind("ctrl+t>" .. i, "client.tab.goto", { index = i + 1 })
+end
