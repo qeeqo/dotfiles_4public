@@ -14,6 +14,7 @@ rex.bind("ctrl+t>w", "pane.go_to")
 rex.bind("ctrl+t>s", "session.switch")
 rex.bind("ctrl+t>z", "pane.zoom")
 rex.bind("ctrl+t>u", "client.sidebar.activity.toggle")
+rex.bind("ctrl+t>t", "client.setting.interface.toolbar.auto_hide_toolbar")
 rex.unbind("cmd+.")
 for i = 0, 9 do
 	rex.bind("ctrl+t>" .. i, "client.tab.goto", { index = i + 1 })
