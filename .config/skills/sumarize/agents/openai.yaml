@@ -1,0 +1,6 @@
+interface:
+  display_name: "Sumarize"
+  short_description: "Create a concise, copy-ready summary"
+
+policy:
+  allow_implicit_invocation: false

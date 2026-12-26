@@ -1,0 +1,6 @@
+interface:
+  display_name: "Dissect"
+  short_description: "Explain code snippets line by line"
+
+policy:
+  allow_implicit_invocation: false

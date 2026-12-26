@@ -1,0 +1,6 @@
+interface:
+  display_name: "Dumb"
+  short_description: "Answer quick programming questions for learning"
+
+policy:
+  allow_implicit_invocation: false
