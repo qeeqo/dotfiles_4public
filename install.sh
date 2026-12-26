@@ -89,6 +89,30 @@ else
   sudo systemctl restart keyd
 fi
 
+say "Rex server"
+if command -v rex >/dev/null; then
+  echo "already installed"
+else
+  curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh
+fi
+
+# Serve Rex over Tailscale so the Mac and iPhone apps can connect.
+# To use another device name: REX_NAME=my-name ./install.sh
+rex_conf="$HOME/.config/systemd/user/rex.service.d/tailscale.conf"
+if [ -e "$rex_conf" ]; then
+  echo "$rex_conf already exists, left alone"
+else
+  mkdir -p "$(dirname "$rex_conf")"
+  cat > "$rex_conf" <<CONF
+[Service]
+ExecStart=
+ExecStart=/usr/bin/rex server run --log-format text --tailscale --tailscale-hostname ${REX_NAME:-$(hostname)}
+CONF
+  systemctl --user daemon-reload
+  loginctl enable-linger # keep running while logged out
+  systemctl --user enable --now rex.socket rex.service
+fi
+
 say "links"
 link "$repo/.config/ohmyposh" "$HOME/.config/ohmyposh"
 link "$repo/.config/skills" "$HOME/.agents/skills"
@@ -123,4 +147,6 @@ BLOCK
 add_block bash "$HOME/.bashrc"
 add_block zsh "$HOME/.zshrc"
 
-say "Done. Open a new terminal, then run: gh auth login"
+say "Done. Open a new terminal, then run:"
+echo "  gh auth login"
+echo "  rex server status   # open the link it shows to sign in to Tailscale"
