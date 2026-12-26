@@ -1,0 +1,24 @@
+# basics
+curl
+git
+gh
+jq
+unzip
+zsh
+
+# terminal tools
+eza
+fzf
+ripgrep
+fd-find
+wl-clipboard
+zoxide
+tmux
+
+# Neovim / LazyVim
+build-essential
+tree-sitter-cli
+lazygit
+
+# keyboard remapping
+keyd

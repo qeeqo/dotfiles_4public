@@ -1,0 +1,4 @@
+# one snap per line, with any flags it needs
+nvim --classic
+ghostty --classic
+discord
