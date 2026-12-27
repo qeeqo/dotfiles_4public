@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Phone-sized hardware overview. Usage: hw (once) or hw -w (live, Ctrl+C to stop)
+export LC_ALL=C
+
+temp() { # temp <hwmon name>: first temperature in C
+  local h
+  for h in /sys/class/hwmon/hwmon*; do
+    if [ "$(cat "$h/name" 2>/dev/null)" = "$1" ] && [ -r "$h/temp1_input" ]; then
+      echo "$(( $(cat "$h/temp1_input") / 1000 ))C"; return
+    fi
+  done
+  echo "-"
+}
+
+bar() { # bar <percent>
+  local n=$(( $1 / 10 )) i out=""
+  for ((i = 0; i < 10; i++)); do ((i < n)) && out+="#" || out+="."; done
+  echo "$out"
+}
+
+row() { printf '%-5s %s %3d%%  %s\n' "$1" "$(bar "$2")" "$2" "$3"; }
+
+cpu_times() { awk '/^cpu /{print $2+$3+$4+$5+$6+$7+$8+$9, $5+$6}' /proc/stat; }
+
+show() {
+  local t1 i1 t2 i2 cpu=0 mem memtxt disk disktxt gpu f
+  read -r t1 i1 < <(cpu_times); sleep 0.5; read -r t2 i2 < <(cpu_times)
+  ((t2 > t1)) && cpu=$(( 100 * ((t2 - t1) - (i2 - i1)) / (t2 - t1) ))
+  read -r mem memtxt < <(awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2}
+    END{printf "%d %.1f/%.1fG\n", (t-a)*100/t, (t-a)/1048576, t/1048576}' /proc/meminfo)
+  read -r disk disktxt < <(df -P -BG / | awk 'NR==2{sub("%","",$5); sub("G","",$3); print $5, $3"/"$2}')
+  gpu=0
+  for f in /sys/class/drm/card*/device/gpu_busy_percent; do [ -r "$f" ] && gpu=$(cat "$f" 2>/dev/null || echo 0); done
+
+  echo "$(hostname)  $(date +%H:%M:%S)"
+  row CPU "$cpu" "$(temp k10temp)"
+  row GPU "${gpu:-0}" "$(temp amdgpu)"
+  row RAM "$mem" "$memtxt"
+  row Disk "$disk" "$disktxt"
+  echo "SSD   $(temp nvme)"
+  echo "Load  $(cut -d' ' -f1-3 /proc/loadavg)"
+  echo "Up    $(uptime -p | sed 's/^up //; s/ weeks\?/w/; s/ days\?/d/; s/ hours\?/h/; s/ minutes\?/m/; s/,//g')"
+  echo "Top"
+  ps -eo comm:18,%mem --sort=-%mem --no-headers | head -3 | awk '{m=$NF; $NF=""; printf "  %-18s %s%% RAM\n", $0, m}'
+}
+
+case "${1:-}" in
+  "") show ;;
+  -w) trap 'exit 0' INT; while :; do out=$(show); clear; echo "$out"; sleep 1.5; done ;;
+  *) echo "Usage: hw [-w]"; exit 1 ;;
+esac

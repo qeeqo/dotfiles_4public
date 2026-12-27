@@ -131,6 +131,7 @@ say "links"
 link "$repo/.config/ohmyposh" "$HOME/.config/ohmyposh"
 link "$repo/.config/skills" "$HOME/.agents/skills"
 link "$repo/.config/ghostty/keybinds" "$HOME/.config/ghostty/keybinds"
+link "$repo/bin/hw" "$HOME/.local/bin/hw"
 ghostty_config="$HOME/.config/ghostty/config.ghostty"
 if ! grep -qs '^config-file = keybinds' "$ghostty_config"; then
   printf '\n# tmux-style shortcuts, linked from dotfiles\nconfig-file = keybinds\n' >> "$ghostty_config"
