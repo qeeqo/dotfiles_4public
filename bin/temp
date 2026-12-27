@@ -1,0 +1,153 @@
+#!/usr/bin/swift
+// Phone-sized Mac overview. Usage: temp (once), temp -w (live, Ctrl+C to stop), temp -a (all sensors)
+import Foundation
+import IOKit
+import IOKit.ps
+
+// Apple ships these in IOKit but publishes no headers for them.
+@_silgen_name("IOHIDEventSystemClientCreate")
+func clientCreate(_ a: CFAllocator?) -> Unmanaged<AnyObject>?
+@_silgen_name("IOHIDEventSystemClientSetMatching")
+func setMatching(_ c: AnyObject, _ m: CFDictionary) -> Int32
+@_silgen_name("IOHIDEventSystemClientCopyServices")
+func copyServices(_ c: AnyObject) -> Unmanaged<CFArray>?
+@_silgen_name("IOHIDServiceClientCopyProperty")
+func copyProperty(_ s: AnyObject, _ k: CFString) -> Unmanaged<AnyObject>?
+@_silgen_name("IOHIDServiceClientCopyEvent")
+func copyEvent(_ s: AnyObject, _ type: Int64, _ o: Int32, _ t: Int64) -> Unmanaged<AnyObject>?
+@_silgen_name("IOHIDEventGetFloatValue")
+func floatValue(_ e: AnyObject, _ field: Int32) -> Double
+
+func sensors() -> [(name: String, c: Double)] {
+  let temperature: Int64 = 15
+  guard let client = clientCreate(kCFAllocatorDefault)?.takeRetainedValue() else { return [] }
+  _ = setMatching(client, ["PrimaryUsagePage": 0xff00, "PrimaryUsage": 5] as CFDictionary)
+  let services = copyServices(client)?.takeRetainedValue() as [AnyObject]? ?? []
+  return services.compactMap { s in
+    guard let name = copyProperty(s, "Product" as CFString)?.takeRetainedValue() as? String,
+      let event = copyEvent(s, temperature, 0, 0)?.takeRetainedValue()
+    else { return nil }
+    return (name, floatValue(event, Int32(temperature << 16)))
+  }
+}
+
+// The sensors above don't label the GPU, so its temperature comes from the SMC chip.
+var smc: io_connect_t = 0
+func code(_ s: String) -> UInt32 { s.utf8.reduce(0) { $0 << 8 | UInt32($1) } }
+func smcTemp(_ key: String) -> Double? {
+  if smc == 0 {
+    let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
+    guard service != 0 else { return nil }
+    defer { IOObjectRelease(service) }
+    guard IOServiceOpen(service, mach_task_self_, 0, &smc) == 0 else { return nil }
+  }
+  func call(_ input: [UInt8]) -> [UInt8]? {
+    var out = [UInt8](repeating: 0, count: 80), size = 80
+    return IOConnectCallStructMethod(smc, 2, input, 80, &out, &size) == 0 && out[40] == 0 ? out : nil
+  }
+  func get(_ b: [UInt8], _ at: Int) -> UInt32 { b[at..<at + 4].reversed().reduce(0) { $0 << 8 | UInt32($1) } }
+  func put(_ b: inout [UInt8], _ v: UInt32, _ at: Int) { for i in 0..<4 { b[at + i] = UInt8(v >> (8 * i) & 0xff) } }
+
+  var input = [UInt8](repeating: 0, count: 80)
+  put(&input, code(key), 0)
+  input[42] = 9  // ask for the key's size and type
+  guard let info = call(input), get(info, 32) == code("flt ") else { return nil }
+  put(&input, get(info, 28), 28)
+  input[42] = 5  // read the value
+  return call(input).map { Double(Float(bitPattern: get($0, 48))) }
+}
+
+func gpuUsage() -> Int? {
+  var it: io_iterator_t = 0
+  guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &it) == 0 else { return nil }
+  defer { IOObjectRelease(it) }
+  while case let s = IOIteratorNext(it), s != 0 {
+    defer { IOObjectRelease(s) }
+    let stats = IORegistryEntryCreateCFProperty(s, "PerformanceStatistics" as CFString, nil, 0)?.takeRetainedValue()
+    if let used = (stats as? [String: Any])?["Device Utilization %"] as? Int { return used }
+  }
+  return nil
+}
+
+func hostStats<T>(_ value: T, _ read: (host_info64_t, inout mach_msg_type_number_t) -> kern_return_t) -> T {
+  var value = value
+  var count = mach_msg_type_number_t(MemoryLayout<T>.size / MemoryLayout<integer_t>.size)
+  withUnsafeMutablePointer(to: &value) {
+    $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { _ = read($0, &count) }
+  }
+  return value
+}
+
+let host = mach_host_self()
+func cpuTicks() -> (busy: UInt32, idle: UInt32) {
+  let t = hostStats(host_cpu_load_info()) { host_statistics(host, HOST_CPU_LOAD_INFO, $0, &$1) }.cpu_ticks
+  return (t.0 &+ t.1 &+ t.3, t.2)
+}
+func cpuUsage() -> Int {
+  let a = cpuTicks()
+  usleep(500_000)
+  let b = cpuTicks()
+  let busy = Double(b.busy &- a.busy), idle = Double(b.idle &- a.idle)
+  return busy + idle > 0 ? Int(100 * busy / (busy + idle)) : 0
+}
+
+func battery() -> Int? {
+  guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+    let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as [AnyObject]?, let first = list.first,
+    let d = IOPSGetPowerSourceDescription(info, first)?.takeUnretainedValue() as? [String: Any]
+  else { return nil }
+  return d[kIOPSCurrentCapacityKey] as? Int
+}
+
+func overview() -> String {
+  var lines: [String] = []
+  func row(_ name: String, _ percent: Int?, _ detail: String) {
+    let p = min(max(percent ?? 0, 0), 100)
+    let bar = String(repeating: "#", count: p / 10) + String(repeating: ".", count: 10 - p / 10)
+    lines.append(name.padding(toLength: 5, withPad: " ", startingAt: 0) + bar + String(format: " %3d%%  ", p) + detail)
+  }
+  func celsius(_ c: Double?) -> String { c.map { String(format: "%.0fC", $0) } ?? "-" }
+
+  let cpu = cpuUsage()
+  let readings = sensors().filter { $0.c > 1 && $0.c < 130 }  // idle sensors report 0 or junk
+  let chip = readings.filter { $0.name.contains("tdie") || $0.name.contains("MTR Temp") }.map(\.c)
+  row("CPU", cpu, celsius(chip.isEmpty ? nil : chip.reduce(0, +) / Double(chip.count)))
+  let gpu = smcTemp("Tg0D")  // checked on an M3; other chips may use another key
+  // a sleeping GPU powers its sensor down, which then reads about -3
+  row("GPU", gpuUsage(), gpu.map { $0 > 1 && $0 < 130 ? celsius($0) : "idle" } ?? "-")
+
+  let vm = hostStats(vm_statistics64()) { host_statistics64(host, HOST_VM_INFO64, $0, &$1) }
+  let pages = Int(vm.internal_page_count) - Int(vm.purgeable_count) + Int(vm.wire_count) + Int(vm.compressor_page_count)
+  let used = Double(pages) * Double(vm_kernel_page_size), total = Double(ProcessInfo.processInfo.physicalMemory)
+  row("RAM", Int(100 * used / total), String(format: "%.1f/%.0fG", used / 1_073_741_824, total / 1_073_741_824))
+
+  let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityKey]
+  if let v = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: keys),
+    let size = v.volumeTotalCapacity, let free = v.volumeAvailableCapacity, size > 0 {
+    row("Disk", 100 * (size - free) / size, "\((size - free) / 1_000_000_000)/\(size / 1_000_000_000)G")
+  }
+  if let b = battery() { row("Batt", b, celsius(readings.filter { $0.name.contains("battery") }.map(\.c).max())) }
+
+  var load = [Double](repeating: 0, count: 3)
+  getloadavg(&load, 3)
+  let up = Int(ProcessInfo.processInfo.systemUptime)
+  lines.append("Hot  " + celsius(chip.max()) + " (warmest spot)")
+  lines.append("Load " + load.map { String(format: "%.2f", $0) }.joined(separator: " "))
+  lines.append("Up   \(up / 86400)d \(up % 86400 / 3600)h \(up % 3600 / 60)m awake")
+  return lines.joined(separator: "\n")
+}
+
+switch CommandLine.arguments.dropFirst().first {
+case nil: print(overview())
+case "-a": for s in sensors() { print(String(format: "%5.1f  ", s.c) + s.name) }
+case "-w":
+  setbuf(stdout, nil)
+  while true {
+    let screen = autoreleasepool { overview() }
+    print("\u{1B}[H\u{1B}[2J" + screen)
+    sleep(2)
+  }
+default:
+  print("Usage: temp [-w | -a]")
+  exit(1)
+}
