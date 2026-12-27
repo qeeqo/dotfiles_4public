@@ -75,6 +75,12 @@ if [ -f "$HOME/.config/nvim/lua/config/lazy.lua" ]; then
     link "$f" "$HOME/.config/nvim/lua/plugins/$(basename "$f")"
   done
   link "$repo/.config/nvim/config/keymaps.lua" "$HOME/.config/nvim/lua/config/keymaps.lua"
+  # Use solarized-osaka, which colorscheme.lua sets to transparent. LazyVim's default is tokyonight.
+  lazy_lua="$HOME/.config/nvim/lua/config/lazy.lua"
+  if ! grep -q 'colorscheme = "' "$lazy_lua"; then
+    sed -i 's|{ "LazyVim/LazyVim", import = "lazyvim.plugins" }|{ "LazyVim/LazyVim", import = "lazyvim.plugins", opts = { colorscheme = "solarized-osaka" } }|' "$lazy_lua"
+    grep -q 'colorscheme = "solarized-osaka"' "$lazy_lua" || echo "could not set the theme in $lazy_lua, set it by hand"
+  fi
   # keymaps.lua and flutterTools.lua need Telescope, which LazyVim leaves off by default
   updated="$(jq '.extras = ((.extras // []) + ["lazyvim.plugins.extras.editor.telescope"] | unique)' "$lazyvim_json")"
   printf '%s\n' "$updated" > "$lazyvim_json"
@@ -87,6 +93,14 @@ else
   sudo install -Dm 644 "$repo/.config/keyd/default.conf" /etc/keyd/default.conf
   sudo systemctl enable keyd
   sudo systemctl restart keyd
+fi
+
+say "Tailscale"
+# The whole machine on the tailnet (file sending, remote desktop). Rex has its own built-in copy.
+if command -v tailscale >/dev/null; then
+  echo "already installed"
+else
+  curl -fsSL https://tailscale.com/install.sh | sh
 fi
 
 say "Rex server"
@@ -121,6 +135,9 @@ ghostty_config="$HOME/.config/ghostty/config.ghostty"
 if ! grep -qs '^config-file = keybinds' "$ghostty_config"; then
   printf '\n# tmux-style shortcuts, linked from dotfiles\nconfig-file = keybinds\n' >> "$ghostty_config"
 fi
+if ! grep -qsE '^background(-opacity)? *=' "$ghostty_config"; then
+  printf '\n# see-through window, same look as the Mac\nbackground = #03161C\nbackground-opacity = 0.85\n' >> "$ghostty_config"
+fi
 
 say "shell setup"
 add_block() { # $1 = shell name, $2 = rc file
@@ -149,4 +166,5 @@ add_block zsh "$HOME/.zshrc"
 
 say "Done. Open a new terminal, then run:"
 echo "  gh auth login"
+echo "  sudo tailscale up --operator=$USER   # sign in to Tailscale; send files without sudo"
 echo "  rex server status   # open the link it shows to sign in to Tailscale"
