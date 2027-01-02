@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Brave Browser
+Comment=Open Brave automatically after login
+Exec=/usr/bin/brave-browser-stable
+Icon=brave-browser
+Terminal=false
+StartupNotify=true
+X-GNOME-Autostart-enabled=true
