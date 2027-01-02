@@ -1,6 +1,6 @@
 ---
 name: atomic-commits
-description: Atomic commits, one topic each, on branches the user can switch between to review. Use when a code change in a git repo is ready to commit, when it covers more than one topic, or when a topic branch is merged or dropped and needs deleting.
+description: Atomic commits, one topic each, on one branch the user can review commit by commit. Use when a code change in a git repo is ready to commit, when it covers more than one topic, or when a topic branch is merged or dropped and needs deleting.
 ---
 
 # Atomic Commits
@@ -10,7 +10,7 @@ dependency bump. A commit is **atomic** when it holds one whole topic, with its
 tests and docs, so the user can review it or revert it alone. If the subject
 line needs "and", it is two topics.
 
-Local commits on topic branches are how the user reviews, so make them without
+Local commits on a topic branch are how the user reviews, so make them without
 asking. Pushing, merging and opening PRs wait for the user's word.
 
 ## 1. Sort the topics
@@ -24,16 +24,18 @@ block a branch switch, ask how to proceed.
 
 Done when every hunk you changed has exactly one topic.
 
-## 2. Pick the branches
+## 2. Use one branch
 
-| Topics | Branches |
-| --- | --- |
-| One | One topic branch from the default branch |
-| Several, independent | One branch each, all from the default branch |
-| One needs another | Stack it: branch from the topic it needs |
-| Small steps of one topic | One branch, one atomic commit per step |
+Put all the topics on one branch from the default branch, one atomic commit
+each. Order them so each commit works with only the ones before it. A group of
+fixes, a plan phase, or a feature and the refactor it needs is one branch.
 
-Already on a branch made for this topic? Stay on it. Follow the repo's branch
+Start a second branch, also from the default branch, only for unrelated work the
+user might merge or drop separately. Stack branches only when the user asks:
+each one then has to be compared with the branch below it, which is hard to
+follow.
+
+Already on a branch made for this work? Stay on it. Follow the repo's branch
 naming, or use `<type>/<topic>`, such as `fix/login-timeout`.
 
 **Worktrees:** ask first, every time, even when another skill suggests one. Say
@@ -41,35 +43,39 @@ why a branch is not enough and where the worktree would go.
 
 ## 3. Commit
 
-Commit each topic on its branch as you finish it. Stage by path, and read
-`git diff --cached` before each commit.
+Commit each topic as you finish it. Stage by path, and read `git diff --cached`
+before each commit.
 
 `git add -p` needs a terminal. To stage part of a file, pipe a patch holding
 only those hunks to `git apply --cached`.
 
-When topics are already mixed in the working tree, switching branches can fail
-or carry changes along. Split them from a parked copy:
+When topics are tangled in the same lines, rebuild them from a parked copy:
 
 1. Commit all your changes to a temporary `parked/<name>` branch.
-2. For each topic, create its branch from its base. Bring over whole files with
-   `git restore --source=parked/<name> --staged --worktree -- <paths>`, or
-   single hunks with `git apply --index`. Commit.
-3. Compare the topic diffs with the parked diff. When every parked hunk is in
-   exactly one topic, delete the parked branch.
+2. On the topic branch, build and commit one topic at a time. Bring over whole
+   files with `git restore --source=parked/<name> --staged --worktree -- <paths>`,
+   or single hunks with `git apply --index`.
+3. When `git diff parked/<name> <branch>` is empty, delete the parked branch.
 
-Done when each branch passes the repo's checks on its own.
+Done when every commit passes the repo's checks on its own.
 
 ## 4. Hand over for review
 
-Stay on the first branch to review, so file links open the right version. List
-the branches in review order:
+Stay on the branch, so file links open the right version. Name the branch and
+what it is based on, then list its commits, oldest first:
 
-| Branch | Topic | Based on | Review |
-| --- | --- | --- | --- |
-| `fix/login-timeout` | Login no longer times out | `main` | `git diff main...fix/login-timeout` |
+| Commit | Topic | Review |
+| --- | --- | --- |
+| `a1b2c3d` | Login no longer times out | `git show a1b2c3d` |
 
-Put review fixes on the branch they belong to. Then rebase any branch stacked
-on it.
+The user can also open each commit from the commit list in lazygit or their
+editor. `git diff main...<branch>` shows everything together.
+
+Until the branch is pushed, put a review fix in the commit it belongs to:
+`git commit --fixup=<sha>`, then
+`GIT_SEQUENCE_EDITOR=true git rebase -i --autosquash <default>`. Once it is
+pushed, add a new commit instead. Hashes change after a rebase, so list the
+commits again.
 
 ## 5. Delete finished branches
 
