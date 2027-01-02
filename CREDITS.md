@@ -26,15 +26,31 @@ MIT License, Copyright (c) 2026 Cursor
 - `deslop`
 - `thermo-nuclear-code-quality-review`
 
+## [t3dotgg/tstack](https://github.com/t3dotgg/tstack)
+
+MIT License, Copyright (c) 2026 Theo Browne
+
+- `babysit-pr`
+- `catch-up`
+- `council`
+- `file-pr`
+- `full-send`
+- `full-stop`
+- `leaving-pr-comments`
+- `modernize`
+- `sol-loop`
+- `takeover`
+
 ## License text
 
-Both projects use the MIT License:
+All three projects use the MIT License:
 
 ```
 MIT License
 
 Copyright (c) 2026 Matt Pocock
 Copyright (c) 2026 Cursor
+Copyright (c) 2026 Theo Browne
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
