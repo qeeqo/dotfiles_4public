@@ -30,10 +30,12 @@ Put all the topics on one branch from the default branch, one atomic commit
 each. Order them so each commit works with only the ones before it. A group of
 fixes, a plan phase, or a feature and the refactor it needs is one branch.
 
-Start a second branch, also from the default branch, only for unrelated work the
-user might merge or drop separately. Stack branches only when the user asks:
-each one then has to be compared with the branch below it, which is hard to
-follow.
+Start a second branch only when the work is truly unrelated to this issue and
+has to be merged or dropped separately. When in doubt, add a commit to the
+branch you have. Say why the second branch was needed, and start it from the
+default branch too, so the user can always compare against that. Stack branches
+only when the user asks: each one then has to be compared with the branch below
+it, which is hard to follow.
 
 Already on a branch made for this work? Stay on it. Follow the repo's branch
 naming, or use `<type>/<topic>`, such as `fix/login-timeout`.
@@ -68,8 +70,12 @@ what it is based on, then list its commits, oldest first:
 | --- | --- | --- |
 | `a1b2c3d` | Login no longer times out | `git show a1b2c3d` |
 
-The user can also open each commit from the commit list in lazygit or their
-editor. `git diff main...<branch>` shows everything together.
+The user can also open each commit from the commit list in lazygit, or under
+Commits in T3 Code's diff panel. `git diff <default>...<branch>` shows
+everything together.
+
+With a second branch, give each its own commit list and the `git switch`
+command: T3 Code's diff panel only shows the branch the folder is on.
 
 Until the branch is pushed, put a review fix in the commit it belongs to:
 `git commit --fixup=<sha>`, then
